@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import { CheckCircle2, Database, Loader2, LogOut, ShieldAlert } from 'lucide-react';
 import {
@@ -42,6 +42,7 @@ import {
   saveRewardRules,
   saveUserBenefitOverrides,
   seedInitialWorkspace,
+  subscribePremiumSync,
   toggleAppContent,
   toggleBannerEnabled,
   toggleFamilyLocationSharing,
@@ -59,6 +60,7 @@ import {
   upsertBanner,
   upsertChallenge,
   upsertPremiumBenefit,
+  upgradeUserPlanAndSyncBenefits,
   type ActorInfo,
   type MissingCollectionsFlags,
 } from './services/firestoreService';
@@ -355,6 +357,82 @@ function AdminApp() {
     };
   }, [firebaseUser, actualRole, adminName]);
 
+  // Real-time sync for User App upgrades -> auto-activate Premium benefits
+  const prevPlansRef = useRef<Map<string, UserPlan>>(new Map());
+  const plansInitializedRef = useRef(false);
+  const benefitsRef = useRef<PremiumBenefit[]>(premiumBenefits);
+  const autoActivatingRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    benefitsRef.current = premiumBenefits;
+  }, [premiumBenefits]);
+
+  useEffect(() => {
+    if (!adminChecked || !actualRole || dbNeedsInit) return;
+    plansInitializedRef.current = false;
+    prevPlansRef.current = new Map();
+
+    const unsub = subscribePremiumSync(
+      (liveUsers) => {
+        setUsers(liveUsers);
+        if (!plansInitializedRef.current) {
+          for (const u of liveUsers) {
+            prevPlansRef.current.set(u.id, u.plan);
+          }
+          plansInitializedRef.current = true;
+          return;
+        }
+
+        const actor = currentActor();
+        const canActivate =
+          actor && (actor.role === 'super_admin' || actor.role === 'admin');
+
+        for (const u of liveUsers) {
+          const prevPlan = prevPlansRef.current.get(u.id);
+          prevPlansRef.current.set(u.id, u.plan);
+
+          if (
+            canActivate &&
+            prevPlan === 'Free' &&
+            u.plan === 'Premium' &&
+            !autoActivatingRef.current.has(u.id)
+          ) {
+            autoActivatingRef.current.add(u.id);
+            const enabledIds = benefitsRef.current
+              .filter((b) => b.enabled)
+              .map((b) => b.id);
+            saveUserBenefitOverrides(
+              actor,
+              u,
+              [],
+              enabledIds,
+              `Auto-activated ${enabledIds.length} Premium benefits after ${u.name} upgraded to Premium`
+            )
+              .then(() => {
+                showToast(
+                  `${u.name} upgraded to Premium — ${enabledIds.length} benefits activated automatically!`
+                );
+              })
+              .catch(() => {})
+              .finally(() => {
+                autoActivatingRef.current.delete(u.id);
+              });
+          }
+        }
+      },
+      (liveBenefits) => {
+        if (liveBenefits.length > 0) {
+          setPremiumBenefits(liveBenefits);
+        }
+      },
+      (liveOverrides) => {
+        setUserBenefitOverrides(liveOverrides);
+      }
+    );
+
+    return unsub;
+  }, [adminChecked, actualRole, dbNeedsInit, currentActor, showToast]);
+
   const handleInitDatabase = async () => {
     const actor = currentActor();
     if (!actor) return;
@@ -465,6 +543,24 @@ function AdminApp() {
     await ensureInitializedThen(async (actor) => {
       await adjustUserCoins(actor, user, delta, reason);
       showToast(`${delta >= 0 ? '+' : ''}${delta} coins updated for ${user.name}`);
+    });
+  };
+
+  const handleChangeUserPlan = async (user: AppUser, nextPlan: UserPlan) => {
+    await ensureInitializedThen(async (actor) => {
+      // Mark plan locally first so the real-time upgrade listener doesn't double-trigger.
+      prevPlansRef.current.set(user.id, nextPlan);
+      const count = await upgradeUserPlanAndSyncBenefits(
+        actor,
+        user,
+        nextPlan,
+        premiumBenefits
+      );
+      showToast(
+        nextPlan === 'Premium'
+          ? `${user.name} upgraded to Premium — ${count} benefits activated automatically!`
+          : `${user.name} moved to Free plan`
+      );
     });
   };
 
@@ -1089,6 +1185,7 @@ function AdminApp() {
         onToggleBlock={handleToggleBlockUser}
         onDelete={handleDeleteUser}
         onAdjustCoins={handleAdjustCoins}
+        onChangePlan={handleChangeUserPlan}
       />
 
       <UpgradeModal open={upgradeOpen} onClose={() => setUpgradeOpen(false)} />

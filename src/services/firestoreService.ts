@@ -5,6 +5,7 @@ import {
   getDoc,
   getDocs,
   limit,
+  onSnapshot,
   orderBy,
   query,
   serverTimestamp,
@@ -61,6 +62,7 @@ import type {
   SupportTicket,
   SupportTicketStatus,
   UserBenefitOverride,
+  UserPlan,
   UserStatus,
   WalletTransaction,
 } from '../types';
@@ -1559,4 +1561,99 @@ export async function resetUserBenefitOverrides(
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
+}
+
+export async function upgradeUserPlanAndSyncBenefits(
+  actor: ActorInfo,
+  user: AppUser,
+  nextPlan: UserPlan,
+  benefits: PremiumBenefit[]
+): Promise<number> {
+  const path = `users/${user.id}`;
+  const enabledGlobalIds = benefits
+    .filter((b) => b.enabled)
+    .map((b) => b.id)
+    .slice(0, 50);
+  try {
+    const batch = writeBatch(db);
+    batch.update(doc(db, 'users', user.id), {
+      plan: nextPlan,
+      updatedAt: serverTimestamp(),
+    });
+    if (nextPlan === 'Premium') {
+      batch.set(doc(db, 'userBenefitOverrides', user.id), {
+        userId: user.id,
+        userName: clip(user.name, 100),
+        disabledBenefitIds: [],
+        enabledBenefitIds: enabledGlobalIds,
+        updatedBy: clip(actor.name, 100),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      batch.delete(doc(db, 'userBenefitOverrides', user.id));
+    }
+    const logId = safeId('log');
+    batch.set(doc(db, 'activityLogs', logId), {
+      actorUid: actor.uid,
+      actorName: clip(actor.name || 'Admin', 100),
+      actorEmail: clip(actor.email, 160),
+      actorRole: actor.role,
+      action:
+        nextPlan === 'Premium'
+          ? 'Upgraded to Premium & Activated Benefits'
+          : 'Downgraded User to Free Plan',
+      entityType: 'users',
+      entityId: user.id,
+      details: clip(
+        nextPlan === 'Premium'
+          ? `${user.name} upgraded Free -> Premium. Automatically activated ${enabledGlobalIds.length} Premium benefits.`
+          : `${user.name} downgraded Premium -> Free. Cleared custom Premium benefit overrides.`,
+        500
+      ),
+      createdAt: serverTimestamp(),
+    });
+    await batch.commit();
+    return enabledGlobalIds.length;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export function subscribePremiumSync(
+  onUsers: (users: AppUser[]) => void,
+  onBenefits: (benefits: PremiumBenefit[]) => void,
+  onOverrides: (overrides: UserBenefitOverride[]) => void
+): () => void {
+  const unsubUsers = onSnapshot(
+    query(collection(db, 'users'), limit(100)),
+    (snap) => {
+      onUsers(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<AppUser, 'id'>) })));
+    },
+    () => {
+      // Ignore transient snapshot errors; explicit loads handle reporting.
+    }
+  );
+  const unsubBenefits = onSnapshot(
+    query(collection(db, 'premiumBenefits'), orderBy('order', 'asc'), limit(50)),
+    (snap) => {
+      onBenefits(
+        snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<PremiumBenefit, 'id'>) }))
+      );
+    },
+    () => {}
+  );
+  const unsubOverrides = onSnapshot(
+    query(collection(db, 'userBenefitOverrides'), limit(100)),
+    (snap) => {
+      onOverrides(
+        snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<UserBenefitOverride, 'id'>) }))
+      );
+    },
+    () => {}
+  );
+  return () => {
+    unsubUsers();
+    unsubBenefits();
+    unsubOverrides();
+  };
 }

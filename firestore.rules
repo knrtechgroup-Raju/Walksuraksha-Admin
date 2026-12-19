@@ -30,7 +30,10 @@ service cloud.firestore {
     }
 
     function isBootstrapSuperAdmin() {
-      return isVerified() && request.auth.token.email == 'knrtechgroup@gmail.com';
+      return isVerified()
+        && 'email' in request.auth.token
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() == 'knrtechgroup@gmail.com';
     }
 
     function adminDocPath(uid) {
@@ -401,7 +404,7 @@ service cloud.firestore {
 
     match /admins/{adminId} {
       allow get: if isValidId(adminId) && isVerified() && (request.auth.uid == adminId || isStaff());
-      allow list: if isStaff() && resource.data.active in [true, false];
+      allow list: if isStaff() && request.query.limit <= 100;
       allow create: if isValidId(adminId) && isSuperAdmin() && isValidAdminMember(incoming())
         && incoming().uid == adminId
         && incoming().createdAt == request.time
@@ -416,7 +419,7 @@ service cloud.firestore {
 
     match /users/{userId} {
       allow get: if isValidId(userId) && isStaff();
-      allow list: if isStaff() && resource.data.status in ['Active', 'Inactive', 'Blocked'];
+      allow list: if isStaff() && request.query.limit <= 100;
       allow create: if isValidId(userId) && isAdmin() && isValidAppUser(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
@@ -426,6 +429,7 @@ service cloud.firestore {
         && (
           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'blockedReason', 'updatedAt']) ||
           incoming().diff(existing()).affectedKeys().hasOnly(['coins', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['plan', 'updatedAt']) ||
           incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email', 'plan', 'stepsToday', 'coins', 'status', 'city', 'avatarUrl', 'blockedReason', 'joinedDate', 'updatedAt'])
         );
       allow delete: if isValidId(userId) && isAdmin();
@@ -446,7 +450,7 @@ service cloud.firestore {
 
     match /leads/{leadId} {
       allow get: if isValidId(leadId) && isStaff();
-      allow list: if isStaff() && resource.data.status in ['New', 'Contacted', 'Converted', 'Lost'];
+      allow list: if isStaff() && request.query.limit <= 100;
       allow create: if isValidId(leadId) && isAdmin() && isValidInsuranceLead(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
@@ -475,7 +479,7 @@ service cloud.firestore {
 
     match /challenges/{challengeId} {
       allow get: if isValidId(challengeId) && isStaff();
-      allow list: if isStaff() && resource.data.status in ['Active', 'Scheduled', 'Completed', 'Paused'];
+      allow list: if isStaff() && request.query.limit <= 100;
       allow create: if isValidId(challengeId) && isAdmin() && isValidChallenge(incoming())
         && incoming().updatedAt == request.time;
       allow update: if isValidId(challengeId) && isAdmin() && isValidChallenge(incoming())
@@ -486,7 +490,7 @@ service cloud.firestore {
 
     match /appContent/{contentId} {
       allow get: if isValidId(contentId) && isStaff();
-      allow list: if isStaff() && resource.data.enabled in [true, false];
+      allow list: if isStaff() && request.query.limit <= 100;
       allow create: if isValidId(contentId) && isAdmin() && isValidAppContentControl(incoming())
         && incoming().updatedAt == request.time;
       allow update: if isValidId(contentId) && isAdmin() && isValidAppContentControl(incoming())
@@ -500,7 +504,7 @@ service cloud.firestore {
 
     match /rewardRules/{ruleId} {
       allow get: if isValidId(ruleId) && isStaff();
-      allow list: if isStaff() && resource.data.coinsPer1000Steps >= 0;
+      allow list: if isStaff() && request.query.limit <= 100;
       allow create: if isValidId(ruleId) && isAdmin() && isValidRewardRuleConfig(incoming())
         && incoming().updatedAt == request.time;
       allow update: if isValidId(ruleId) && isAdmin() && isValidRewardRuleConfig(incoming())
@@ -511,7 +515,7 @@ service cloud.firestore {
 
     match /walletTransactions/{txId} {
       allow get: if isValidId(txId) && isStaff();
-      allow list: if isStaff() && resource.data.status in ['Completed', 'Pending', 'Reversed'];
+      allow list: if isStaff() && request.query.limit <= 100;
       allow create: if isValidId(txId) && isAdmin() && isValidWalletTransaction(incoming())
         && incoming().createdAt == request.time;
       allow update: if isValidId(txId) && isAdmin() && isValidWalletTransaction(incoming())
@@ -522,7 +526,7 @@ service cloud.firestore {
 
     match /activityLogs/{logId} {
       allow get: if isValidId(logId) && isStaff();
-      allow list: if isStaff() && resource.data.actorRole in ['super_admin', 'admin', 'viewer'];
+      allow list: if isStaff() && request.query.limit <= 100;
       allow create: if isValidId(logId) && isStaff() && isValidActivityLog(incoming())
         && matchesActualRole(incoming().actorRole)
         && incoming().createdAt == request.time;
@@ -532,7 +536,7 @@ service cloud.firestore {
 
     match /settings/{settingId} {
       allow get: if isValidId(settingId) && isStaff();
-      allow list: if isStaff() && resource.data.otpRequired in [true, false];
+      allow list: if isStaff() && request.query.limit <= 100;
       allow create: if isValidId(settingId) && isAdmin() && isValidPlatformSettings(incoming())
         && incoming().updatedAt == request.time;
       allow update: if isValidId(settingId) && isAdmin() && isValidPlatformSettings(incoming())
@@ -545,7 +549,7 @@ service cloud.firestore {
 
     match /referrals/{referralId} {
       allow get: if isValidId(referralId) && isStaff();
-      allow list: if isStaff() && resource.data.status in ['pending', 'joined', 'rewarded', 'rejected'];
+      allow list: if isStaff() && request.query.limit <= 100;
       allow create: if isValidId(referralId) && isSuperAdmin() && isValidReferral(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
@@ -561,7 +565,7 @@ service cloud.firestore {
 
     match /referralSettings/{settingId} {
       allow get: if isValidId(settingId) && isStaff();
-      allow list: if isStaff() && resource.data.enabled in [true, false];
+      allow list: if isStaff() && request.query.limit <= 100;
       allow create: if isValidId(settingId) && isSuperAdmin() && isValidReferralSettings(incoming())
         && incoming().updatedAt == request.time;
       allow update: if isValidId(settingId) && isSuperAdmin() && isValidReferralSettings(incoming())
@@ -572,7 +576,7 @@ service cloud.firestore {
 
     match /redeemRequests/{requestId} {
       allow get: if isValidId(requestId) && isStaff();
-      allow list: if isStaff() && resource.data.status in ['pending', 'approved', 'paid', 'rejected'];
+      allow list: if isStaff() && request.query.limit <= 100;
       allow create: if isValidId(requestId) && isSuperAdmin() && isValidRedeemRequest(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
@@ -599,7 +603,7 @@ service cloud.firestore {
 
     match /notifications/{notificationId} {
       allow get: if isValidId(notificationId) && isStaff();
-      allow list: if isStaff() && resource.data.status in ['draft', 'sent'];
+      allow list: if isStaff() && request.query.limit <= 100;
       allow create: if isValidId(notificationId) && isAdmin() && isValidNotification(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
@@ -615,7 +619,7 @@ service cloud.firestore {
 
     match /supportTickets/{ticketId} {
       allow get: if isValidId(ticketId) && isStaff();
-      allow list: if isStaff() && resource.data.status in ['open', 'in_progress', 'closed'];
+      allow list: if isStaff() && request.query.limit <= 100;
       allow create: if isValidId(ticketId) && isAdmin() && isValidSupportTicket(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
@@ -628,7 +632,7 @@ service cloud.firestore {
 
     match /banners/{bannerId} {
       allow get: if isValidId(bannerId) && isStaff();
-      allow list: if isStaff() && resource.data.enabled in [true, false];
+      allow list: if isStaff() && request.query.limit <= 100;
       allow create: if isValidId(bannerId) && isAdmin() && isValidBanner(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
@@ -644,7 +648,7 @@ service cloud.firestore {
 
     match /premiumBenefits/{benefitId} {
       allow get: if isValidId(benefitId) && isStaff();
-      allow list: if isStaff() && resource.data.enabled in [true, false];
+      allow list: if isStaff() && request.query.limit <= 100;
       allow create: if isValidId(benefitId) && isAdmin() && isValidPremiumBenefit(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
@@ -660,7 +664,7 @@ service cloud.firestore {
 
     match /familySafety/{groupId} {
       allow get: if isValidId(groupId) && isStaff();
-      allow list: if isStaff() && resource.data.checkInStatus in ['safe', 'pending', 'alert'];
+      allow list: if isStaff() && request.query.limit <= 100;
       allow create: if isValidId(groupId) && isSuperAdmin() && isValidFamilySafetyGroup(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
@@ -690,7 +694,7 @@ service cloud.firestore {
 
     match /kidsGuard/{profileId} {
       allow get: if isValidId(profileId) && isStaff();
-      allow list: if isStaff() && resource.data.status in ['safe', 'outside_zone', 'alert', 'offline'];
+      allow list: if isStaff() && request.query.limit <= 100;
       allow create: if isValidId(profileId) && isSuperAdmin() && isValidKidsGuardProfile(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
@@ -723,7 +727,7 @@ service cloud.firestore {
 
     match /sosAlerts/{alertId} {
       allow get: if isValidId(alertId) && isStaff();
-      allow list: if isStaff() && resource.data.status in ['active', 'acknowledged', 'resolved', 'false_alarm'];
+      allow list: if isStaff() && request.query.limit <= 100;
       allow create: if isValidId(alertId) && isSuperAdmin() && isValidSosAlert(incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
@@ -749,7 +753,7 @@ service cloud.firestore {
 
     match /userBenefitOverrides/{userId} {
       allow get: if isValidId(userId) && isStaff();
-      allow list: if isStaff() && resource.data.disabledBenefitIds is list;
+      allow list: if isStaff() && request.query.limit <= 100;
       allow create: if isValidId(userId) && isAdmin() && isValidUserBenefitOverride(incoming())
         && incoming().userId == userId
         && incoming().updatedAt == request.time;

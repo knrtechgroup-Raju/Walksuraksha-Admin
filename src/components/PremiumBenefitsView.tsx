@@ -333,6 +333,15 @@ export function PremiumBenefitsView({
 
       {/* TAB 1: Per-User ON/OFF Control Panel */}
       {tab === 'per_user' && (
+        <div className="space-y-4">
+          <div className="bg-[#EBF5E0]/70 border border-[#CFE4B5] rounded-2xl px-4 py-3 flex items-center gap-3 text-xs text-[#0A3D2A]">
+            <Sparkles className="w-4 h-4 text-[#0A3D2A] shrink-0" />
+            <span>
+              <strong className="font-semibold">Automatic Activation Enabled:</strong> When a user
+              upgrades from the User App (<code className="font-mono text-[11px]">plan = &quot;Premium&quot;</code>)
+              or via Users Drawer, all globally enabled benefits activate automatically in real time.
+            </span>
+          </div>
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
           {/* Left: Premium Users List */}
           <div className="xl:col-span-4 bg-white border border-[#E4EBE6] rounded-2xl overflow-hidden">
@@ -581,6 +590,7 @@ export function PremiumBenefitsView({
               </div>
             )}
           </div>
+        </div>
         </div>
       )}
 

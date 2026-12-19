@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import {
   Ban,
   Coins,
+  Crown,
   Footprints,
   Lock,
   MapPin,
@@ -12,7 +13,7 @@ import {
 } from 'lucide-react';
 import { formatIndianNumber, maskMobile } from '../data/seedData';
 import { getUserPrivateMobile } from '../services/firestoreService';
-import type { AdminRole, AppUser } from '../types';
+import type { AdminRole, AppUser, UserPlan } from '../types';
 import { Avatar } from './Avatar';
 
 interface UserDetailDrawerProps {
@@ -23,6 +24,7 @@ interface UserDetailDrawerProps {
   onToggleBlock: (user: AppUser, block: boolean, reason?: string) => Promise<void>;
   onDelete: (user: AppUser) => Promise<void>;
   onAdjustCoins: (user: AppUser, delta: number, reason: string) => Promise<void>;
+  onChangePlan: (user: AppUser, nextPlan: UserPlan) => Promise<void>;
 }
 
 export function UserDetailDrawer({
@@ -33,6 +35,7 @@ export function UserDetailDrawer({
   onToggleBlock,
   onDelete,
   onAdjustCoins,
+  onChangePlan,
 }: UserDetailDrawerProps) {
   const [mobile, setMobile] = useState<string | null>(null);
   const [loadingMobile, setLoadingMobile] = useState(false);
@@ -195,6 +198,65 @@ export function UserDetailDrawer({
               )}
             </div>
           </div>
+
+          {/* Plan Upgrade / Auto-Activate Benefits (Admin+) */}
+          {canAdmin && (
+            <div className="space-y-2.5 border-b border-[#ECF1ED] pb-5">
+              <div className="flex items-center justify-between">
+                <div className="text-xs font-bold text-[#111E17]">Membership & Benefits</div>
+                <span
+                  className={`text-[10.5px] font-bold px-2 py-0.5 rounded-full ${
+                    user.plan === 'Premium'
+                      ? 'bg-[#EBF5E0] text-[#0A3D2A]'
+                      : 'bg-neutral-100 text-neutral-600'
+                  }`}
+                >
+                  {user.plan}
+                </span>
+              </div>
+              {user.plan === 'Free' ? (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={async () => {
+                    setBusy(true);
+                    try {
+                      await onChangePlan(user, 'Premium');
+                      onClose();
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                  className="w-full py-2.5 px-4 rounded-xl bg-[#A8E063] hover:bg-[#97D252] text-[#0A3D2A] text-xs font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+                >
+                  <Crown className="w-4 h-4" />
+                  <span>Upgrade to Premium (Auto-Activate Benefits)</span>
+                </button>
+              ) : (
+                <div className="space-y-2">
+                  <div className="text-[11px] text-[#15803D] bg-[#E8F5E9] border border-green-200 rounded-xl px-3 py-2">
+                    Premium active — all enabled benefits activate automatically.
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={async () => {
+                      setBusy(true);
+                      try {
+                        await onChangePlan(user, 'Free');
+                        onClose();
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                    className="w-full py-2 px-4 rounded-xl border border-[#DCE5DE] hover:bg-[#F6F8F6] text-[#5A6B62] text-xs font-semibold cursor-pointer disabled:opacity-60"
+                  >
+                    Downgrade to Free Plan
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Adjust Coins (Admin+) */}
           {canAdmin && (
