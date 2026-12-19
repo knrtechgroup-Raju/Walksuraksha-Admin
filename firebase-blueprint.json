@@ -1,0 +1,490 @@
+{
+  "entities": {
+    "AdminMember": {
+      "title": "AdminMember",
+      "description": "Authorized WalkSuraksha admin panel operator and role assignment.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "role": { "type": "string", "enum": ["super_admin", "admin", "viewer"] },
+        "active": { "type": "boolean" },
+        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "email", "role", "active", "createdAt", "updatedAt"]
+    },
+    "AppUser": {
+      "title": "AppUser",
+      "description": "WalkSuraksha mobile app user operational profile without raw mobile PII.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "plan": { "type": "string", "enum": ["Free", "Premium"] },
+        "stepsToday": { "type": "number" },
+        "coins": { "type": "number" },
+        "status": { "type": "string", "enum": ["Active", "Inactive", "Blocked"] },
+        "city": { "type": "string", "maxLength": 80 },
+        "avatarUrl": { "type": "string", "maxLength": 500 },
+        "blockedReason": { "type": "string", "maxLength": 240 },
+        "joinedDate": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "email", "plan", "stepsToday", "coins", "status", "city", "createdAt", "updatedAt"]
+    },
+    "PrivateContact": {
+      "title": "PrivateContact",
+      "description": "Isolated PII document storing mobile phone numbers accessible exclusively to Super Admin.",
+      "type": "object",
+      "properties": {
+        "mobile": { "type": "string", "minLength": 6, "maxLength": 24, "pattern": "^[+0-9\\-\\s]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["mobile", "updatedAt"]
+    },
+    "RedeemPrivateContact": {
+      "title": "RedeemPrivateContact",
+      "description": "Isolated PII document storing full mobile and UPI ID for redeem requests, readable strictly by Super Admin.",
+      "type": "object",
+      "properties": {
+        "mobile": { "type": "string", "minLength": 6, "maxLength": 24, "pattern": "^[+0-9\\-\\s]+$" },
+        "upiId": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["mobile", "upiId", "updatedAt"]
+    },
+    "InsuranceLead": {
+      "title": "InsuranceLead",
+      "description": "Insurance inquiry lead submitted from WalkSuraksha app without raw mobile PII.",
+      "type": "object",
+      "properties": {
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "city": { "type": "string", "maxLength": 80 },
+        "plan": { "type": "string", "enum": ["Family Protection", "Health Cover", "Child Education", "Retirement Plan"] },
+        "company": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["New", "Contacted", "Converted", "Lost"] },
+        "notes": { "type": "string", "maxLength": 1200 },
+        "source": { "type": "string", "maxLength": 80 },
+        "assignedTo": { "type": "string", "maxLength": 100 },
+        "createdLabel": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fullName", "city", "plan", "company", "status", "notes", "createdAt", "updatedAt"]
+    },
+    "Challenge": {
+      "title": "Challenge",
+      "description": "Walking or fitness challenge displayed in the WalkSuraksha app.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 400 },
+        "participants": { "type": "number" },
+        "progress": { "type": "number" },
+        "targetSteps": { "type": "number" },
+        "rewardCoins": { "type": "number" },
+        "accentColor": { "type": "string", "enum": ["green", "orange", "purple", "teal"] },
+        "status": { "type": "string", "enum": ["Active", "Scheduled", "Completed", "Paused"] },
+        "endDate": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "participants", "progress", "targetSteps", "rewardCoins", "accentColor", "status", "updatedAt"]
+    },
+    "AppContentControl": {
+      "title": "AppContentControl",
+      "description": "Feature flag and visibility control for modules inside the WalkSuraksha user app.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "subtitle": { "type": "string", "maxLength": 140 },
+        "iconKey": { "type": "string", "maxLength": 40 },
+        "enabled": { "type": "boolean" },
+        "category": { "type": "string", "maxLength": 60 },
+        "order": { "type": "number" },
+        "updatedBy": { "type": "string", "maxLength": 100 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "subtitle", "iconKey", "enabled", "order", "updatedAt"]
+    },
+    "RewardRuleConfig": {
+      "title": "RewardRuleConfig",
+      "description": "Global coin earning and redemption rule settings managed exclusively by Admins.",
+      "type": "object",
+      "properties": {
+        "coinsPer1000Steps": { "type": "number" },
+        "dailyCapCoins": { "type": "number" },
+        "quizBonusCoins": { "type": "number" },
+        "streak7BonusCoins": { "type": "number" },
+        "referralBonusCoins": { "type": "number" },
+        "minRedeemCoins": { "type": "number" },
+        "updatedBy": { "type": "string", "maxLength": 100 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["coinsPer1000Steps", "dailyCapCoins", "quizBonusCoins", "streak7BonusCoins", "referralBonusCoins", "minRedeemCoins", "updatedAt"]
+    },
+    "WalletTransaction": {
+      "title": "WalletTransaction",
+      "description": "Coin circulation ledger entry for credits, rewards, and redemptions.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "maxLength": 100 },
+        "type": { "type": "string", "enum": ["credit", "debit", "reward", "redeem"] },
+        "amount": { "type": "number" },
+        "reason": { "type": "string", "maxLength": 200 },
+        "status": { "type": "string", "enum": ["Completed", "Pending", "Reversed"] },
+        "createdBy": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userName", "type", "amount", "reason", "status", "createdAt"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Immutable append-only audit log recording who changed what and when.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "maxLength": 100 },
+        "actorEmail": { "type": "string", "format": "email", "maxLength": 160 },
+        "actorRole": { "type": "string", "enum": ["super_admin", "admin", "viewer"] },
+        "action": { "type": "string", "maxLength": 120 },
+        "entityType": { "type": "string", "maxLength": 60 },
+        "entityId": { "type": "string", "maxLength": 128 },
+        "details": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorName", "actorEmail", "actorRole", "action", "entityType", "entityId", "details", "createdAt"]
+    },
+    "PlatformSettings": {
+      "title": "PlatformSettings",
+      "description": "General WalkSuraksha platform settings and notification configuration.",
+      "type": "object",
+      "properties": {
+        "appName": { "type": "string", "maxLength": 80 },
+        "tagline": { "type": "string", "maxLength": 140 },
+        "supportEmail": { "type": "string", "format": "email", "maxLength": 160 },
+        "dailyReminderTime": { "type": "string", "maxLength": 20 },
+        "otpRequired": { "type": "boolean" },
+        "maintenanceMode": { "type": "boolean" },
+        "planTier": { "type": "string", "maxLength": 80 },
+        "updatedBy": { "type": "string", "maxLength": 100 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["appName", "tagline", "supportEmail", "dailyReminderTime", "otpRequired", "maintenanceMode", "planTier", "updatedAt"]
+    },
+    "Referral": {
+      "title": "Referral",
+      "description": "User referral record tracking invite status and reward approval.",
+      "type": "object",
+      "properties": {
+        "referrerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "referrerName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "referrerCode": { "type": "string", "minLength": 3, "maxLength": 32 },
+        "referredUserId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "referredUserName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "referredMobileLast4": { "type": "string", "minLength": 4, "maxLength": 4, "pattern": "^[0-9]{4}$" },
+        "status": { "type": "string", "enum": ["pending", "joined", "rewarded", "rejected"] },
+        "rewardCoins": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["referrerId", "referrerName", "referrerCode", "referredUserId", "referredUserName", "referredMobileLast4", "status", "rewardCoins", "createdAt", "updatedAt"]
+    },
+    "ReferralSettings": {
+      "title": "ReferralSettings",
+      "description": "Global Refer & Earn program settings managed exclusively by Super Admin.",
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "referrerBonusCoins": { "type": "number" },
+        "referredBonusCoins": { "type": "number" },
+        "minStepsToUnlock": { "type": "number" },
+        "maxReferralsPerDay": { "type": "number" },
+        "shareMessage": { "type": "string", "maxLength": 400 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["enabled", "referrerBonusCoins", "referredBonusCoins", "minStepsToUnlock", "maxReferralsPerDay", "shareMessage", "updatedAt"]
+    },
+    "RedeemRequest": {
+      "title": "RedeemRequest",
+      "description": "Coin redemption withdrawal request without raw PII.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "coins": { "type": "number" },
+        "amountInRupees": { "type": "number" },
+        "upiIdLast4": { "type": "string", "minLength": 1, "maxLength": 16 },
+        "status": { "type": "string", "enum": ["pending", "approved", "paid", "rejected"] },
+        "adminNote": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userName", "coins", "amountInRupees", "upiIdLast4", "status", "adminNote", "createdAt", "updatedAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "Push notification draft or broadcast sent to WalkSuraksha users.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "target": { "type": "string", "enum": ["all", "free", "premium"] },
+        "status": { "type": "string", "enum": ["draft", "sent"] },
+        "sentAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "message", "target", "status", "createdAt", "updatedAt"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "User support ticket managed inside the WalkSuraksha Admin Panel.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "category": { "type": "string", "maxLength": 60 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 1200 },
+        "status": { "type": "string", "enum": ["open", "in_progress", "closed"] },
+        "priority": { "type": "string", "enum": ["low", "medium", "high"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userName", "category", "subject", "message", "status", "priority", "createdAt", "updatedAt"]
+    },
+    "Banner": {
+      "title": "Banner",
+      "description": "Promotional home banner displayed in the WalkSuraksha user app.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "subtitle": { "type": "string", "maxLength": 180 },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "linkType": { "type": "string", "enum": ["none", "challenge", "referral", "redeem"] },
+        "enabled": { "type": "boolean" },
+        "order": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "subtitle", "imageUrl", "linkType", "enabled", "order", "createdAt", "updatedAt"]
+    },
+    "PremiumBenefit": {
+      "title": "PremiumBenefit",
+      "description": "Exclusive perk or benefit configured for WalkSuraksha Premium users with live ON/OFF control.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 220 },
+        "badgeValue": { "type": "string", "maxLength": 40 },
+        "iconKey": { "type": "string", "enum": ["multiplier", "cap", "shield", "zap", "trophy", "gift", "headset", "crown"] },
+        "enabled": { "type": "boolean" },
+        "order": { "type": "number" },
+        "updatedBy": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "description", "badgeValue", "iconKey", "enabled", "order", "createdAt", "updatedAt"]
+    },
+    "FamilySafetyGroup": {
+      "title": "FamilySafetyGroup",
+      "description": "Family Safety circle tracking check-in status, safe zone, and location sharing without raw phone PII.",
+      "type": "object",
+      "properties": {
+        "ownerUserId": { "type": "string", "maxLength": 128 },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "groupName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "membersCount": { "type": "number" },
+        "memberNames": { "type": "string", "maxLength": 300 },
+        "safeZoneName": { "type": "string", "maxLength": 120 },
+        "checkInStatus": { "type": "string", "enum": ["safe", "pending", "alert"] },
+        "locationSharingEnabled": { "type": "boolean" },
+        "lastCheckInLabel": { "type": "string", "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUserId", "ownerName", "groupName", "membersCount", "memberNames", "safeZoneName", "checkInStatus", "locationSharingEnabled", "lastCheckInLabel", "createdAt", "updatedAt"]
+    },
+    "KidsGuardProfile": {
+      "title": "KidsGuardProfile",
+      "description": "Child safety profile with live safe-zone, SOS button, low-battery, and route alert toggles.",
+      "type": "object",
+      "properties": {
+        "parentUserId": { "type": "string", "maxLength": 128 },
+        "parentName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "childName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "age": { "type": "number" },
+        "schoolZone": { "type": "string", "maxLength": 120 },
+        "safeZoneEnabled": { "type": "boolean" },
+        "sosButtonEnabled": { "type": "boolean" },
+        "lowBatteryAlertEnabled": { "type": "boolean" },
+        "routeAlertEnabled": { "type": "boolean" },
+        "batteryPercent": { "type": "number" },
+        "status": { "type": "string", "enum": ["safe", "outside_zone", "alert", "offline"] },
+        "lastSeenLabel": { "type": "string", "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["parentUserId", "parentName", "childName", "age", "schoolZone", "safeZoneEnabled", "sosButtonEnabled", "lowBatteryAlertEnabled", "routeAlertEnabled", "batteryPercent", "status", "lastSeenLabel", "createdAt", "updatedAt"]
+    },
+    "SosAlert": {
+      "title": "SosAlert",
+      "description": "Emergency SOS alert record without raw phone PII.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "memberType": { "type": "string", "enum": ["adult", "child", "senior"] },
+        "alertType": { "type": "string", "enum": ["sos_panic", "fall_detected", "geofence_exit", "no_checkin"] },
+        "severity": { "type": "string", "enum": ["critical", "high", "medium"] },
+        "status": { "type": "string", "enum": ["active", "acknowledged", "resolved", "false_alarm"] },
+        "locationSummary": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "coordsLabel": { "type": "string", "maxLength": 60 },
+        "triggeredLabel": { "type": "string", "maxLength": 60 },
+        "batteryPercent": { "type": "number" },
+        "adminNote": { "type": "string", "maxLength": 400 },
+        "handledBy": { "type": "string", "maxLength": 100 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userName", "memberType", "alertType", "severity", "status", "locationSummary", "coordsLabel", "triggeredLabel", "batteryPercent", "adminNote", "createdAt", "updatedAt"]
+    },
+    "SosPrivateContact": {
+      "title": "SosPrivateContact",
+      "description": "Isolated emergency caller and guardian phone details strictly readable by Super Admin.",
+      "type": "object",
+      "properties": {
+        "callerPhone": { "type": "string", "minLength": 6, "maxLength": 24 },
+        "emergencyContactName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "emergencyContactPhone": { "type": "string", "minLength": 6, "maxLength": 24 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["callerPhone", "emergencyContactName", "emergencyContactPhone", "updatedAt"]
+    },
+    "UserBenefitOverride": {
+      "title": "UserBenefitOverride",
+      "description": "Per-user ON/OFF overrides for WalkSuraksha Premium benefits.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "userName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "disabledBenefitIds": { "type": "array", "items": { "type": "string" } },
+        "enabledBenefitIds": { "type": "array", "items": { "type": "string" } },
+        "updatedBy": { "type": "string", "maxLength": 100 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userName", "disabledBenefitIds", "enabledBenefitIds", "updatedBy", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminMember" },
+      "description": "Authorized admin users and role permissions."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/AppUser" },
+      "description": "WalkSuraksha app users (non-PII operational fields)."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/PrivateContact" },
+      "description": "Isolated user mobile numbers accessible only to Super Admin."
+    },
+    "/leads/{leadId}": {
+      "schema": { "$ref": "#/entities/InsuranceLead" },
+      "description": "Insurance leads and status workflow."
+    },
+    "/leads/{leadId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/PrivateContact" },
+      "description": "Isolated lead mobile numbers accessible only to Super Admin."
+    },
+    "/challenges/{challengeId}": {
+      "schema": { "$ref": "#/entities/Challenge" },
+      "description": "Step and fitness challenges."
+    },
+    "/appContent/{contentId}": {
+      "schema": { "$ref": "#/entities/AppContentControl" },
+      "description": "App Content Control toggles reflected in the user app."
+    },
+    "/rewardRules/{ruleId}": {
+      "schema": { "$ref": "#/entities/RewardRuleConfig" },
+      "description": "Coin reward rules managed only by Admin / Super Admin."
+    },
+    "/walletTransactions/{txId}": {
+      "schema": { "$ref": "#/entities/WalletTransaction" },
+      "description": "Coins & wallet ledger transactions."
+    },
+    "/activityLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Immutable admin audit trail."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/PlatformSettings" },
+      "description": "Platform configuration document."
+    },
+    "/referrals/{referralId}": {
+      "schema": { "$ref": "#/entities/Referral" },
+      "description": "Refer & Earn tracking and reward approvals."
+    },
+    "/referralSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/ReferralSettings" },
+      "description": "Global Refer & Earn rules editable only by Super Admin."
+    },
+    "/redeemRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/RedeemRequest" },
+      "description": "User coin redemption payout requests (non-PII fields)."
+    },
+    "/redeemRequests/{requestId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/RedeemPrivateContact" },
+      "description": "Isolated mobile and UPI ID readable only by Super Admin."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/NotificationItem" },
+      "description": "App push notifications and drafts."
+    },
+    "/supportTickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportTicket" },
+      "description": "User support tickets and resolution status."
+    },
+    "/banners/{bannerId}": {
+      "schema": { "$ref": "#/entities/Banner" },
+      "description": "App home promotional banners and visibility flags."
+    },
+    "/premiumBenefits/{benefitId}": {
+      "schema": { "$ref": "#/entities/PremiumBenefit" },
+      "description": "Exclusive Premium user benefits with live enable/disable toggles."
+    },
+    "/familySafety/{groupId}": {
+      "schema": { "$ref": "#/entities/FamilySafetyGroup" },
+      "description": "Family safety groups, safe zones, and check-in status."
+    },
+    "/familySafety/{groupId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/PrivateContact" },
+      "description": "Isolated family emergency phone number readable only by Super Admin."
+    },
+    "/kidsGuard/{profileId}": {
+      "schema": { "$ref": "#/entities/KidsGuardProfile" },
+      "description": "Kids Guard safety profiles and protection toggles."
+    },
+    "/kidsGuard/{profileId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/PrivateContact" },
+      "description": "Isolated guardian phone number readable only by Super Admin."
+    },
+    "/sosAlerts/{alertId}": {
+      "schema": { "$ref": "#/entities/SosAlert" },
+      "description": "SOS alert incidents, locations, and resolution status."
+    },
+    "/sosAlerts/{alertId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/SosPrivateContact" },
+      "description": "Isolated caller & emergency contact phones readable only by Super Admin."
+    },
+    "/userBenefitOverrides/{userId}": {
+      "schema": { "$ref": "#/entities/UserBenefitOverride" },
+      "description": "Per-user ON/OFF benefit override switches for Premium users."
+    }
+  }
+}

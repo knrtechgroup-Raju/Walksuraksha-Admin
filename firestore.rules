@@ -1,0 +1,763 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Pillar 4 Phase 4.1: Default-deny global catch-all safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Global Hardened Helpers ----------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrapSuperAdmin() {
+      return isVerified() && request.auth.token.email == 'knrtechgroup@gmail.com';
+    }
+
+    function adminDocPath(uid) {
+      return /databases/$(database)/documents/admins/$(uid);
+    }
+
+    function isSuperAdmin() {
+      return isBootstrapSuperAdmin() || (
+        isVerified() &&
+        exists(adminDocPath(request.auth.uid)) &&
+        get(adminDocPath(request.auth.uid)).data.role == 'super_admin' &&
+        get(adminDocPath(request.auth.uid)).data.active == true
+      );
+    }
+
+    function isAdmin() {
+      return isSuperAdmin() || (
+        isVerified() &&
+        exists(adminDocPath(request.auth.uid)) &&
+        get(adminDocPath(request.auth.uid)).data.role in ['super_admin', 'admin'] &&
+        get(adminDocPath(request.auth.uid)).data.active == true
+      );
+    }
+
+    function isStaff() {
+      return isSuperAdmin() || (
+        isVerified() &&
+        exists(adminDocPath(request.auth.uid)) &&
+        get(adminDocPath(request.auth.uid)).data.role in ['super_admin', 'admin', 'viewer'] &&
+        get(adminDocPath(request.auth.uid)).data.active == true
+      );
+    }
+
+    function matchesActualRole(claimedRole) {
+      return (claimedRole == 'super_admin' && isSuperAdmin())
+        || (claimedRole == 'admin' && isAdmin() && !isSuperAdmin())
+        || (claimedRole == 'viewer' && isStaff() && !isAdmin());
+    }
+
+    function isValidEmail(val) {
+      return val is string && val.size() >= 5 && val.size() <= 160 && val.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$');
+    }
+
+    function isValidMobile(val) {
+      return val is string && val.size() >= 6 && val.size() <= 24 && val.matches('^[+0-9\\-\\s]+$');
+    }
+
+    function isSafeImageUrl(val) {
+      return val is string && val.size() <= 500 && (
+        val == '' || val.matches('^https://.*') || val.matches('^http://.*') || val.matches('^/.*')
+      );
+    }
+
+    // ---------- Entity Validation Blueprints ----------
+    function isValidAdminMember(data) {
+      return data.keys().hasAll(['uid', 'name', 'email', 'role', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'name', 'email', 'role', 'active', 'avatarUrl', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && isValidEmail(data.email)
+        && data.role in ['super_admin', 'admin', 'viewer']
+        && data.active is bool
+        && (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAppUser(data) {
+      return data.keys().hasAll(['name', 'email', 'plan', 'stepsToday', 'coins', 'status', 'city', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'email', 'plan', 'stepsToday', 'coins', 'status', 'city', 'avatarUrl', 'blockedReason', 'joinedDate', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && isValidEmail(data.email)
+        && data.plan in ['Free', 'Premium']
+        && data.stepsToday is number && data.stepsToday >= 0 && data.stepsToday <= 500000
+        && data.coins is number && data.coins >= 0 && data.coins <= 100000000
+        && data.status in ['Active', 'Inactive', 'Blocked']
+        && data.city is string && data.city.size() >= 1 && data.city.size() <= 80
+        && (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 500))
+        && (!('blockedReason' in data) || (data.blockedReason is string && data.blockedReason.size() <= 240))
+        && (!('joinedDate' in data) || (data.joinedDate is string && data.joinedDate.size() <= 40))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateContact(data) {
+      return data.keys().hasAll(['mobile', 'updatedAt'])
+        && data.keys().hasOnly(['mobile', 'updatedAt'])
+        && isValidMobile(data.mobile)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRedeemPrivateContact(data) {
+      return data.keys().hasAll(['mobile', 'upiId', 'updatedAt'])
+        && data.keys().hasOnly(['mobile', 'upiId', 'updatedAt'])
+        && isValidMobile(data.mobile)
+        && data.upiId is string && data.upiId.size() >= 3 && data.upiId.size() <= 120
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidInsuranceLead(data) {
+      return data.keys().hasAll(['fullName', 'city', 'plan', 'company', 'status', 'notes', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['fullName', 'city', 'plan', 'company', 'status', 'notes', 'source', 'assignedTo', 'createdLabel', 'createdAt', 'updatedAt'])
+        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 100
+        && data.city is string && data.city.size() >= 1 && data.city.size() <= 80
+        && data.plan in ['Family Protection', 'Health Cover', 'Child Education', 'Retirement Plan']
+        && data.company is string && data.company.size() >= 1 && data.company.size() <= 80
+        && data.status in ['New', 'Contacted', 'Converted', 'Lost']
+        && data.notes is string && data.notes.size() <= 1200
+        && (!('source' in data) || (data.source is string && data.source.size() <= 80))
+        && (!('assignedTo' in data) || (data.assignedTo is string && data.assignedTo.size() <= 100))
+        && (!('createdLabel' in data) || (data.createdLabel is string && data.createdLabel.size() <= 40))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChallenge(data) {
+      return data.keys().hasAll(['title', 'participants', 'progress', 'targetSteps', 'rewardCoins', 'accentColor', 'status', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'description', 'participants', 'progress', 'targetSteps', 'rewardCoins', 'accentColor', 'status', 'endDate', 'updatedAt'])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && (!('description' in data) || (data.description is string && data.description.size() <= 400))
+        && data.participants is number && data.participants >= 0 && data.participants <= 10000000
+        && data.progress is number && data.progress >= 0 && data.progress <= 100
+        && data.targetSteps is number && data.targetSteps >= 100 && data.targetSteps <= 5000000
+        && data.rewardCoins is number && data.rewardCoins >= 0 && data.rewardCoins <= 1000000
+        && data.accentColor in ['green', 'orange', 'purple', 'teal']
+        && data.status in ['Active', 'Scheduled', 'Completed', 'Paused']
+        && (!('endDate' in data) || (data.endDate is string && data.endDate.size() <= 40))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAppContentControl(data) {
+      return data.keys().hasAll(['title', 'subtitle', 'iconKey', 'enabled', 'order', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'subtitle', 'iconKey', 'enabled', 'category', 'order', 'updatedBy', 'updatedAt'])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 100
+        && data.subtitle is string && data.subtitle.size() <= 140
+        && data.iconKey is string && data.iconKey.size() >= 1 && data.iconKey.size() <= 40
+        && data.enabled is bool
+        && (!('category' in data) || (data.category is string && data.category.size() <= 60))
+        && data.order is number && data.order >= 0 && data.order <= 100
+        && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 100))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRewardRuleConfig(data) {
+      return data.keys().hasAll(['coinsPer1000Steps', 'dailyCapCoins', 'quizBonusCoins', 'streak7BonusCoins', 'referralBonusCoins', 'minRedeemCoins', 'updatedAt'])
+        && data.keys().hasOnly(['coinsPer1000Steps', 'dailyCapCoins', 'quizBonusCoins', 'streak7BonusCoins', 'referralBonusCoins', 'minRedeemCoins', 'updatedBy', 'updatedAt'])
+        && data.coinsPer1000Steps is number && data.coinsPer1000Steps >= 1 && data.coinsPer1000Steps <= 1000
+        && data.dailyCapCoins is number && data.dailyCapCoins >= 10 && data.dailyCapCoins <= 50000
+        && data.quizBonusCoins is number && data.quizBonusCoins >= 0 && data.quizBonusCoins <= 5000
+        && data.streak7BonusCoins is number && data.streak7BonusCoins >= 0 && data.streak7BonusCoins <= 10000
+        && data.referralBonusCoins is number && data.referralBonusCoins >= 0 && data.referralBonusCoins <= 10000
+        && data.minRedeemCoins is number && data.minRedeemCoins >= 10 && data.minRedeemCoins <= 100000
+        && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 100))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWalletTransaction(data) {
+      return data.keys().hasAll(['userId', 'userName', 'type', 'amount', 'reason', 'status', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'userName', 'type', 'amount', 'reason', 'status', 'createdBy', 'createdAt'])
+        && isValidId(data.userId)
+        && data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 100
+        && data.type in ['credit', 'debit', 'reward', 'redeem']
+        && data.amount is number && data.amount > 0 && data.amount <= 10000000
+        && data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 200
+        && data.status in ['Completed', 'Pending', 'Reversed']
+        && (!('createdBy' in data) || (data.createdBy is string && data.createdBy.size() <= 100))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidActivityLog(data) {
+      return data.keys().hasAll(['actorUid', 'actorName', 'actorEmail', 'actorRole', 'action', 'entityType', 'entityId', 'details', 'createdAt'])
+        && data.keys().hasOnly(['actorUid', 'actorName', 'actorEmail', 'actorRole', 'action', 'entityType', 'entityId', 'details', 'createdAt'])
+        && data.actorUid == request.auth.uid
+        && isValidId(data.actorUid)
+        && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 100
+        && isValidEmail(data.actorEmail)
+        && data.actorRole in ['super_admin', 'admin', 'viewer']
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 120
+        && data.entityType is string && data.entityType.size() >= 1 && data.entityType.size() <= 60
+        && isValidId(data.entityId)
+        && data.details is string && data.details.size() <= 500
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPlatformSettings(data) {
+      return data.keys().hasAll(['appName', 'tagline', 'supportEmail', 'dailyReminderTime', 'otpRequired', 'maintenanceMode', 'planTier', 'updatedAt'])
+        && data.keys().hasOnly(['appName', 'tagline', 'supportEmail', 'dailyReminderTime', 'otpRequired', 'maintenanceMode', 'planTier', 'updatedBy', 'updatedAt'])
+        && data.appName is string && data.appName.size() >= 1 && data.appName.size() <= 80
+        && data.tagline is string && data.tagline.size() <= 140
+        && isValidEmail(data.supportEmail)
+        && data.dailyReminderTime is string && data.dailyReminderTime.size() <= 20
+        && data.otpRequired is bool
+        && data.maintenanceMode is bool
+        && data.planTier is string && data.planTier.size() <= 80
+        && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 100))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReferral(data) {
+      return data.keys().hasAll(['referrerId', 'referrerName', 'referrerCode', 'referredUserId', 'referredUserName', 'referredMobileLast4', 'status', 'rewardCoins', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['referrerId', 'referrerName', 'referrerCode', 'referredUserId', 'referredUserName', 'referredMobileLast4', 'status', 'rewardCoins', 'createdAt', 'updatedAt'])
+        && isValidId(data.referrerId)
+        && data.referrerName is string && data.referrerName.size() >= 1 && data.referrerName.size() <= 100
+        && data.referrerCode is string && data.referrerCode.size() >= 3 && data.referrerCode.size() <= 32
+        && isValidId(data.referredUserId)
+        && data.referredUserName is string && data.referredUserName.size() >= 1 && data.referredUserName.size() <= 100
+        && data.referredMobileLast4 is string && data.referredMobileLast4.matches('^[0-9]{4}$')
+        && data.status in ['pending', 'joined', 'rewarded', 'rejected']
+        && data.rewardCoins is number && data.rewardCoins >= 0 && data.rewardCoins <= 100000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReferralSettings(data) {
+      return data.keys().hasAll(['enabled', 'referrerBonusCoins', 'referredBonusCoins', 'minStepsToUnlock', 'maxReferralsPerDay', 'shareMessage', 'updatedAt'])
+        && data.keys().hasOnly(['enabled', 'referrerBonusCoins', 'referredBonusCoins', 'minStepsToUnlock', 'maxReferralsPerDay', 'shareMessage', 'updatedAt'])
+        && data.enabled is bool
+        && data.referrerBonusCoins is number && data.referrerBonusCoins >= 0 && data.referrerBonusCoins <= 50000
+        && data.referredBonusCoins is number && data.referredBonusCoins >= 0 && data.referredBonusCoins <= 50000
+        && data.minStepsToUnlock is number && data.minStepsToUnlock >= 0 && data.minStepsToUnlock <= 100000
+        && data.maxReferralsPerDay is number && data.maxReferralsPerDay >= 1 && data.maxReferralsPerDay <= 500
+        && data.shareMessage is string && data.shareMessage.size() <= 400
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRedeemRequest(data) {
+      return data.keys().hasAll(['userId', 'userName', 'coins', 'amountInRupees', 'upiIdLast4', 'status', 'adminNote', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'userName', 'coins', 'amountInRupees', 'upiIdLast4', 'status', 'adminNote', 'createdAt', 'updatedAt'])
+        && isValidId(data.userId)
+        && data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 100
+        && data.coins is number && data.coins > 0 && data.coins <= 10000000
+        && data.amountInRupees is number && data.amountInRupees >= 0 && data.amountInRupees <= 10000000
+        && data.upiIdLast4 is string && data.upiIdLast4.size() >= 1 && data.upiIdLast4.size() <= 16
+        && data.status in ['pending', 'approved', 'paid', 'rejected']
+        && data.adminNote is string && data.adminNote.size() <= 400
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['title', 'message', 'target', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'message', 'target', 'status', 'sentAt', 'createdAt', 'updatedAt'])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 500
+        && data.target in ['all', 'free', 'premium']
+        && data.status in ['draft', 'sent']
+        && (!('sentAt' in data) || data.sentAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSupportTicket(data) {
+      return data.keys().hasAll(['userId', 'userName', 'category', 'subject', 'message', 'status', 'priority', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'userName', 'category', 'subject', 'message', 'status', 'priority', 'createdAt', 'updatedAt'])
+        && isValidId(data.userId)
+        && data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 100
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
+        && data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 140
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 1200
+        && data.status in ['open', 'in_progress', 'closed']
+        && data.priority in ['low', 'medium', 'high']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBanner(data) {
+      return data.keys().hasAll(['title', 'subtitle', 'imageUrl', 'linkType', 'enabled', 'order', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'subtitle', 'imageUrl', 'linkType', 'enabled', 'order', 'createdAt', 'updatedAt'])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 100
+        && data.subtitle is string && data.subtitle.size() <= 180
+        && isSafeImageUrl(data.imageUrl)
+        && data.linkType in ['none', 'challenge', 'referral', 'redeem']
+        && data.enabled is bool
+        && data.order is number && data.order >= 0 && data.order <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPremiumBenefit(data) {
+      return data.keys().hasAll(['title', 'description', 'badgeValue', 'iconKey', 'enabled', 'order', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'description', 'badgeValue', 'iconKey', 'enabled', 'order', 'updatedBy', 'createdAt', 'updatedAt'])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 100
+        && data.description is string && data.description.size() <= 220
+        && data.badgeValue is string && data.badgeValue.size() <= 40
+        && data.iconKey in ['multiplier', 'cap', 'shield', 'zap', 'trophy', 'gift', 'headset', 'crown']
+        && data.enabled is bool
+        && data.order is number && data.order >= 0 && data.order <= 100
+        && (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 100))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFamilySafetyGroup(data) {
+      return data.keys().hasAll(['ownerUserId', 'ownerName', 'groupName', 'membersCount', 'memberNames', 'safeZoneName', 'checkInStatus', 'locationSharingEnabled', 'lastCheckInLabel', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerUserId', 'ownerName', 'groupName', 'membersCount', 'memberNames', 'safeZoneName', 'checkInStatus', 'locationSharingEnabled', 'lastCheckInLabel', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerUserId)
+        && data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 100
+        && data.groupName is string && data.groupName.size() >= 1 && data.groupName.size() <= 100
+        && data.membersCount is number && data.membersCount >= 1 && data.membersCount <= 20
+        && data.memberNames is string && data.memberNames.size() <= 300
+        && data.safeZoneName is string && data.safeZoneName.size() <= 120
+        && data.checkInStatus in ['safe', 'pending', 'alert']
+        && data.locationSharingEnabled is bool
+        && data.lastCheckInLabel is string && data.lastCheckInLabel.size() <= 60
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidKidsGuardProfile(data) {
+      return data.keys().hasAll(['parentUserId', 'parentName', 'childName', 'age', 'schoolZone', 'safeZoneEnabled', 'sosButtonEnabled', 'lowBatteryAlertEnabled', 'routeAlertEnabled', 'batteryPercent', 'status', 'lastSeenLabel', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['parentUserId', 'parentName', 'childName', 'age', 'schoolZone', 'safeZoneEnabled', 'sosButtonEnabled', 'lowBatteryAlertEnabled', 'routeAlertEnabled', 'batteryPercent', 'status', 'lastSeenLabel', 'createdAt', 'updatedAt'])
+        && isValidId(data.parentUserId)
+        && data.parentName is string && data.parentName.size() >= 1 && data.parentName.size() <= 100
+        && data.childName is string && data.childName.size() >= 1 && data.childName.size() <= 100
+        && data.age is number && data.age >= 3 && data.age <= 18
+        && data.schoolZone is string && data.schoolZone.size() <= 120
+        && data.safeZoneEnabled is bool
+        && data.sosButtonEnabled is bool
+        && data.lowBatteryAlertEnabled is bool
+        && data.routeAlertEnabled is bool
+        && data.batteryPercent is number && data.batteryPercent >= 0 && data.batteryPercent <= 100
+        && data.status in ['safe', 'outside_zone', 'alert', 'offline']
+        && data.lastSeenLabel is string && data.lastSeenLabel.size() <= 60
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSosAlert(data) {
+      return data.keys().hasAll(['userId', 'userName', 'memberType', 'alertType', 'severity', 'status', 'locationSummary', 'coordsLabel', 'triggeredLabel', 'batteryPercent', 'adminNote', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'userName', 'memberType', 'alertType', 'severity', 'status', 'locationSummary', 'coordsLabel', 'triggeredLabel', 'batteryPercent', 'adminNote', 'handledBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.userId)
+        && data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 100
+        && data.memberType in ['adult', 'child', 'senior']
+        && data.alertType in ['sos_panic', 'fall_detected', 'geofence_exit', 'no_checkin']
+        && data.severity in ['critical', 'high', 'medium']
+        && data.status in ['active', 'acknowledged', 'resolved', 'false_alarm']
+        && data.locationSummary is string && data.locationSummary.size() >= 1 && data.locationSummary.size() <= 180
+        && data.coordsLabel is string && data.coordsLabel.size() <= 60
+        && data.triggeredLabel is string && data.triggeredLabel.size() <= 60
+        && data.batteryPercent is number && data.batteryPercent >= 0 && data.batteryPercent <= 100
+        && data.adminNote is string && data.adminNote.size() <= 400
+        && (!('handledBy' in data) || (data.handledBy is string && data.handledBy.size() <= 100))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSosPrivateContact(data) {
+      return data.keys().hasAll(['callerPhone', 'emergencyContactName', 'emergencyContactPhone', 'updatedAt'])
+        && data.keys().hasOnly(['callerPhone', 'emergencyContactName', 'emergencyContactPhone', 'updatedAt'])
+        && isValidMobile(data.callerPhone)
+        && data.emergencyContactName is string && data.emergencyContactName.size() >= 1 && data.emergencyContactName.size() <= 100
+        && isValidMobile(data.emergencyContactPhone)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserBenefitOverride(data) {
+      return data.keys().hasAll(['userId', 'userName', 'disabledBenefitIds', 'enabledBenefitIds', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'userName', 'disabledBenefitIds', 'enabledBenefitIds', 'updatedBy', 'updatedAt'])
+        && isValidId(data.userId)
+        && data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 100
+        && data.disabledBenefitIds is list && data.disabledBenefitIds.size() <= 50
+        && data.enabledBenefitIds is list && data.enabledBenefitIds.size() <= 50
+        && data.updatedBy is string && data.updatedBy.size() <= 100
+        && data.updatedAt is timestamp;
+    }
+
+    // ---------- Existing Collection Match Blocks ----------
+
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && isVerified() && (request.auth.uid == adminId || isStaff());
+      allow list: if isStaff() && resource.data.active in [true, false];
+      allow create: if isValidId(adminId) && isSuperAdmin() && isValidAdminMember(incoming())
+        && incoming().uid == adminId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(adminId) && isSuperAdmin() && isValidAdminMember(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email', 'role', 'active', 'avatarUrl', 'updatedAt']);
+      allow delete: if isValidId(adminId) && isSuperAdmin() && adminId != request.auth.uid;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isStaff();
+      allow list: if isStaff() && resource.data.status in ['Active', 'Inactive', 'Blocked'];
+      allow create: if isValidId(userId) && isAdmin() && isValidAppUser(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isAdmin() && isValidAppUser(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'blockedReason', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['coins', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'email', 'plan', 'stepsToday', 'coins', 'status', 'city', 'avatarUrl', 'blockedReason', 'joinedDate', 'updatedAt'])
+        );
+      allow delete: if isValidId(userId) && isAdmin();
+
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && isSuperAdmin();
+        allow list: if false;
+        allow create: if isValidId(userId) && isValidId(docId) && isSuperAdmin()
+          && isValidPrivateContact(incoming())
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(docId) && isSuperAdmin()
+          && isValidPrivateContact(incoming())
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['mobile', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(docId) && isSuperAdmin();
+      }
+    }
+
+    match /leads/{leadId} {
+      allow get: if isValidId(leadId) && isStaff();
+      allow list: if isStaff() && resource.data.status in ['New', 'Contacted', 'Converted', 'Lost'];
+      allow create: if isValidId(leadId) && isAdmin() && isValidInsuranceLead(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(leadId) && isAdmin() && isValidInsuranceLead(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'assignedTo', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'city', 'plan', 'company', 'status', 'notes', 'source', 'assignedTo', 'createdLabel', 'updatedAt'])
+        );
+      allow delete: if isValidId(leadId) && isAdmin();
+
+      match /private/{docId} {
+        allow get: if isValidId(leadId) && isValidId(docId) && isSuperAdmin();
+        allow list: if false;
+        allow create: if isValidId(leadId) && isValidId(docId) && isSuperAdmin()
+          && isValidPrivateContact(incoming())
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(leadId) && isValidId(docId) && isSuperAdmin()
+          && isValidPrivateContact(incoming())
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['mobile', 'updatedAt']);
+        allow delete: if isValidId(leadId) && isValidId(docId) && isSuperAdmin();
+      }
+    }
+
+    match /challenges/{challengeId} {
+      allow get: if isValidId(challengeId) && isStaff();
+      allow list: if isStaff() && resource.data.status in ['Active', 'Scheduled', 'Completed', 'Paused'];
+      allow create: if isValidId(challengeId) && isAdmin() && isValidChallenge(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(challengeId) && isAdmin() && isValidChallenge(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'participants', 'progress', 'targetSteps', 'rewardCoins', 'accentColor', 'status', 'endDate', 'updatedAt']);
+      allow delete: if isValidId(challengeId) && isAdmin();
+    }
+
+    match /appContent/{contentId} {
+      allow get: if isValidId(contentId) && isStaff();
+      allow list: if isStaff() && resource.data.enabled in [true, false];
+      allow create: if isValidId(contentId) && isAdmin() && isValidAppContentControl(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(contentId) && isAdmin() && isValidAppContentControl(incoming())
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['enabled', 'updatedBy', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subtitle', 'iconKey', 'enabled', 'category', 'order', 'updatedBy', 'updatedAt'])
+        );
+      allow delete: if isValidId(contentId) && isAdmin();
+    }
+
+    match /rewardRules/{ruleId} {
+      allow get: if isValidId(ruleId) && isStaff();
+      allow list: if isStaff() && resource.data.coinsPer1000Steps >= 0;
+      allow create: if isValidId(ruleId) && isAdmin() && isValidRewardRuleConfig(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(ruleId) && isAdmin() && isValidRewardRuleConfig(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['coinsPer1000Steps', 'dailyCapCoins', 'quizBonusCoins', 'streak7BonusCoins', 'referralBonusCoins', 'minRedeemCoins', 'updatedBy', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /walletTransactions/{txId} {
+      allow get: if isValidId(txId) && isStaff();
+      allow list: if isStaff() && resource.data.status in ['Completed', 'Pending', 'Reversed'];
+      allow create: if isValidId(txId) && isAdmin() && isValidWalletTransaction(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(txId) && isAdmin() && isValidWalletTransaction(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      allow delete: if false;
+    }
+
+    match /activityLogs/{logId} {
+      allow get: if isValidId(logId) && isStaff();
+      allow list: if isStaff() && resource.data.actorRole in ['super_admin', 'admin', 'viewer'];
+      allow create: if isValidId(logId) && isStaff() && isValidActivityLog(incoming())
+        && matchesActualRole(incoming().actorRole)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && isStaff();
+      allow list: if isStaff() && resource.data.otpRequired in [true, false];
+      allow create: if isValidId(settingId) && isAdmin() && isValidPlatformSettings(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(settingId) && isAdmin() && isValidPlatformSettings(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['appName', 'tagline', 'supportEmail', 'dailyReminderTime', 'otpRequired', 'maintenanceMode', 'planTier', 'updatedBy', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // ---------- New Collection Match Blocks ----------
+
+    match /referrals/{referralId} {
+      allow get: if isValidId(referralId) && isStaff();
+      allow list: if isStaff() && resource.data.status in ['pending', 'joined', 'rewarded', 'rejected'];
+      allow create: if isValidId(referralId) && isSuperAdmin() && isValidReferral(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(referralId) && isAdmin() && isValidReferral(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isSuperAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['referrerName', 'referrerCode', 'referredUserName', 'referredMobileLast4', 'status', 'rewardCoins', 'updatedAt'])) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        );
+      allow delete: if isValidId(referralId) && isSuperAdmin();
+    }
+
+    match /referralSettings/{settingId} {
+      allow get: if isValidId(settingId) && isStaff();
+      allow list: if isStaff() && resource.data.enabled in [true, false];
+      allow create: if isValidId(settingId) && isSuperAdmin() && isValidReferralSettings(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(settingId) && isSuperAdmin() && isValidReferralSettings(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['enabled', 'referrerBonusCoins', 'referredBonusCoins', 'minStepsToUnlock', 'maxReferralsPerDay', 'shareMessage', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /redeemRequests/{requestId} {
+      allow get: if isValidId(requestId) && isStaff();
+      allow list: if isStaff() && resource.data.status in ['pending', 'approved', 'paid', 'rejected'];
+      allow create: if isValidId(requestId) && isSuperAdmin() && isValidRedeemRequest(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(requestId) && isAdmin() && isValidRedeemRequest(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt']);
+      allow delete: if isValidId(requestId) && isSuperAdmin();
+
+      // Pillar 6: Isolated mobile + UPI ID strictly readable only by Super Admin
+      match /private/{docId} {
+        allow get: if isValidId(requestId) && isValidId(docId) && isSuperAdmin();
+        allow list: if false;
+        allow create: if isValidId(requestId) && isValidId(docId) && isSuperAdmin()
+          && isValidRedeemPrivateContact(incoming())
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(requestId) && isValidId(docId) && isSuperAdmin()
+          && isValidRedeemPrivateContact(incoming())
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['mobile', 'upiId', 'updatedAt']);
+        allow delete: if isValidId(requestId) && isValidId(docId) && isSuperAdmin();
+      }
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && isStaff();
+      allow list: if isStaff() && resource.data.status in ['draft', 'sent'];
+      allow create: if isValidId(notificationId) && isAdmin() && isValidNotification(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(notificationId) && isAdmin() && isValidNotification(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'sentAt', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'message', 'target', 'status', 'sentAt', 'updatedAt'])
+        );
+      allow delete: if isValidId(notificationId) && isSuperAdmin();
+    }
+
+    match /supportTickets/{ticketId} {
+      allow get: if isValidId(ticketId) && isStaff();
+      allow list: if isStaff() && resource.data.status in ['open', 'in_progress', 'closed'];
+      allow create: if isValidId(ticketId) && isAdmin() && isValidSupportTicket(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(ticketId) && isAdmin() && isValidSupportTicket(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'priority', 'updatedAt']);
+      allow delete: if isValidId(ticketId) && isSuperAdmin();
+    }
+
+    match /banners/{bannerId} {
+      allow get: if isValidId(bannerId) && isStaff();
+      allow list: if isStaff() && resource.data.enabled in [true, false];
+      allow create: if isValidId(bannerId) && isAdmin() && isValidBanner(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(bannerId) && isAdmin() && isValidBanner(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['enabled', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subtitle', 'imageUrl', 'linkType', 'enabled', 'order', 'updatedAt'])
+        );
+      allow delete: if isValidId(bannerId) && isSuperAdmin();
+    }
+
+    match /premiumBenefits/{benefitId} {
+      allow get: if isValidId(benefitId) && isStaff();
+      allow list: if isStaff() && resource.data.enabled in [true, false];
+      allow create: if isValidId(benefitId) && isAdmin() && isValidPremiumBenefit(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(benefitId) && isAdmin() && isValidPremiumBenefit(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['enabled', 'updatedBy', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'badgeValue', 'iconKey', 'enabled', 'order', 'updatedBy', 'updatedAt'])
+        );
+      allow delete: if isValidId(benefitId) && isSuperAdmin();
+    }
+
+    match /familySafety/{groupId} {
+      allow get: if isValidId(groupId) && isStaff();
+      allow list: if isStaff() && resource.data.checkInStatus in ['safe', 'pending', 'alert'];
+      allow create: if isValidId(groupId) && isSuperAdmin() && isValidFamilySafetyGroup(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(groupId) && isAdmin() && isValidFamilySafetyGroup(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['locationSharingEnabled', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['checkInStatus', 'lastCheckInLabel', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['groupName', 'membersCount', 'memberNames', 'safeZoneName', 'checkInStatus', 'locationSharingEnabled', 'lastCheckInLabel', 'updatedAt'])
+        );
+      allow delete: if isValidId(groupId) && isSuperAdmin();
+
+      match /private/{docId} {
+        allow get: if isValidId(groupId) && isValidId(docId) && isSuperAdmin();
+        allow list: if false;
+        allow create: if isValidId(groupId) && isValidId(docId) && isSuperAdmin()
+          && isValidPrivateContact(incoming())
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(groupId) && isValidId(docId) && isSuperAdmin()
+          && isValidPrivateContact(incoming())
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['mobile', 'updatedAt']);
+        allow delete: if isValidId(groupId) && isValidId(docId) && isSuperAdmin();
+      }
+    }
+
+    match /kidsGuard/{profileId} {
+      allow get: if isValidId(profileId) && isStaff();
+      allow list: if isStaff() && resource.data.status in ['safe', 'outside_zone', 'alert', 'offline'];
+      allow create: if isValidId(profileId) && isSuperAdmin() && isValidKidsGuardProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(profileId) && isAdmin() && isValidKidsGuardProfile(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['safeZoneEnabled', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['sosButtonEnabled', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['lowBatteryAlertEnabled', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['routeAlertEnabled', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['childName', 'age', 'schoolZone', 'safeZoneEnabled', 'sosButtonEnabled', 'lowBatteryAlertEnabled', 'routeAlertEnabled', 'batteryPercent', 'status', 'lastSeenLabel', 'updatedAt'])
+        );
+      allow delete: if isValidId(profileId) && isSuperAdmin();
+
+      match /private/{docId} {
+        allow get: if isValidId(profileId) && isValidId(docId) && isSuperAdmin();
+        allow list: if false;
+        allow create: if isValidId(profileId) && isValidId(docId) && isSuperAdmin()
+          && isValidPrivateContact(incoming())
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(profileId) && isValidId(docId) && isSuperAdmin()
+          && isValidPrivateContact(incoming())
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['mobile', 'updatedAt']);
+        allow delete: if isValidId(profileId) && isValidId(docId) && isSuperAdmin();
+      }
+    }
+
+    match /sosAlerts/{alertId} {
+      allow get: if isValidId(alertId) && isStaff();
+      allow list: if isStaff() && resource.data.status in ['active', 'acknowledged', 'resolved', 'false_alarm'];
+      allow create: if isValidId(alertId) && isSuperAdmin() && isValidSosAlert(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(alertId) && isAdmin() && isValidSosAlert(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'handledBy', 'updatedAt']);
+      allow delete: if isValidId(alertId) && isSuperAdmin();
+
+      match /private/{docId} {
+        allow get: if isValidId(alertId) && isValidId(docId) && isSuperAdmin();
+        allow list: if false;
+        allow create: if isValidId(alertId) && isValidId(docId) && isSuperAdmin()
+          && isValidSosPrivateContact(incoming())
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(alertId) && isValidId(docId) && isSuperAdmin()
+          && isValidSosPrivateContact(incoming())
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['callerPhone', 'emergencyContactName', 'emergencyContactPhone', 'updatedAt']);
+        allow delete: if isValidId(alertId) && isValidId(docId) && isSuperAdmin();
+      }
+    }
+
+    match /userBenefitOverrides/{userId} {
+      allow get: if isValidId(userId) && isStaff();
+      allow list: if isStaff() && resource.data.disabledBenefitIds is list;
+      allow create: if isValidId(userId) && isAdmin() && isValidUserBenefitOverride(incoming())
+        && incoming().userId == userId
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) && isAdmin() && isValidUserBenefitOverride(incoming())
+        && incoming().userId == existing().userId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['userName', 'disabledBenefitIds', 'enabledBenefitIds', 'updatedBy', 'updatedAt']);
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+  }
+}

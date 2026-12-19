@@ -1,0 +1,6 @@
+{
+  "name": "WalkSuraksha Admin",
+  "description": "Full-stack admin dashboard for WalkSuraksha to manage users, insurance leads, challenges, rewards, app content, coins wallet, reports, and role-based security with Firebase.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
